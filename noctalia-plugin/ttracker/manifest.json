@@ -1,0 +1,27 @@
+{
+  "id": "ttracker",
+  "name": "TTracker",
+  "version": "0.1.0",
+  "minNoctaliaVersion": "4.0.0",
+  "author": "romboooo",
+  "license": "MIT",
+  "repository": "https://github.com/romboooo/ttracker",
+  "description": "Shows today's active window time from ttracker.",
+  "tags": [
+    "Bar",
+    "Productivity",
+    "Hyprland"
+  ],
+  "entryPoints": {
+    "main": "Main.qml",
+    "barWidget": "BarWidget.qml",
+    "panel": "Panel.qml"
+  },
+  "metadata": {
+    "defaultSettings": {
+      "command": "/home/rmb/projects/ttracker/ttracker",
+      "period": "today",
+      "refreshIntervalSeconds": 30
+    }
+  }
+}
