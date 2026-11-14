@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -10,11 +11,21 @@ import (
 	"github.com/spf13/cobra"
 )
 
+type statsJSONItem struct {
+	Class           string  `json:"class"`
+	DurationSeconds float64 `json:"duration_seconds"`
+	Duration        string  `json:"duration"`
+}
+
 func newStatsCmd() *cobra.Command {
-	return &cobra.Command{
+
+	var jsonOutput bool
+
+	cmd := &cobra.Command{
 		Use:   "stats [today|week|month|year]",
 		Short: "gives stat of active windows",
-		Args:  cobra.MaximumNArgs(1),
+
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			store, err := storage.Connect()
 
@@ -29,20 +40,33 @@ func newStatsCmd() *cobra.Command {
 				period = args[0]
 			}
 
+			var items []report.SessionDuration
+
 			switch period {
 			case "today":
-				return printStats(report.Today(context.Background(), store))
+				items, err = report.Today(context.Background(), store)
 			case "week":
-				return printStats(report.ThisWeek(context.Background(), store))
+				items, err = report.ThisWeek(context.Background(), store)
 			case "month":
-				return printStats(report.ThisMonth(context.Background(), store))
+				items, err = report.ThisMonth(context.Background(), store)
 			case "year":
-				return printStats(report.ThisYear(context.Background(), store))
+				items, err = report.ThisYear(context.Background(), store)
 			default:
 				return fmt.Errorf("unknown stats period %q", period)
 			}
+			if err != nil {
+				return err
+			}
+
+			if jsonOutput {
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(toStatsJSONItems(items))
+			}
+			return printStats(items, nil)
 		},
 	}
+
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "output as JSON")
+	return cmd
 }
 
 func printStats(items []report.SessionDuration, err error) error {
@@ -55,4 +79,16 @@ func printStats(items []report.SessionDuration, err error) error {
 	}
 
 	return nil
+}
+
+func toStatsJSONItems(items []report.SessionDuration) []statsJSONItem {
+	jsonItems := make([]statsJSONItem, 0, len(items))
+	for _, item := range items {
+		jsonItems = append(jsonItems, statsJSONItem{
+			Class:           item.Class,
+			DurationSeconds: item.Duration.Seconds(),
+			Duration:        item.Duration.Round(time.Second).String(),
+		})
+	}
+	return jsonItems
 }
