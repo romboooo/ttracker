@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -14,35 +15,29 @@ import (
 const NETWORK_NAME = "unix"
 
 func ConnectEvents() (net.Conn, error) {
-	xdgRuntimeDir := os.Getenv("XDG_RUNTIME_DIR")
-	instanceSig := os.Getenv("HYPRLAND_INSTANCE_SIGNATURE")
-	if xdgRuntimeDir == "" || instanceSig == "" {
-		return nil, fmt.Errorf("make sure you ran hyprland session")
+	_, eventSocket, err := socketPaths()
+	if err != nil {
+		return nil, err
 	}
 
-	socketPath := xdgRuntimeDir + "/hypr/" + instanceSig + "/.socket2.sock"
-
-	conn, err := net.Dial("unix", socketPath)
+	conn, err := net.Dial("unix", eventSocket)
 	if err != nil {
-		return nil, fmt.Errorf("connect to hyprland event socket: %w", err)
+		return nil, fmt.Errorf("connect to Hyprland event socket %q: %w", eventSocket, err)
 	}
 
 	return conn, nil
 }
 
 func GetActiveClass() (string, error) {
-
-	xdgRuntimeDir := os.Getenv("XDG_RUNTIME_DIR")
-	instanceSig := os.Getenv("HYPRLAND_INSTANCE_SIGNATURE")
-	if len(xdgRuntimeDir) == 0 || len(instanceSig) == 0 {
-		return "", fmt.Errorf("make sure you ran hyprland session")
+	socketPath, _, err := socketPaths()
+	if err != nil {
+		return "", err
 	}
-	socketPath := xdgRuntimeDir + "/hypr/" + instanceSig + "/.socket.sock"
 	timeout := 2 * time.Second
 	conn, err := net.DialTimeout(NETWORK_NAME, socketPath, timeout)
 
 	if err != nil {
-		return "", fmt.Errorf("%s %v\n", "Connection error: ", err)
+		return "", fmt.Errorf("connect to Hyprland control socket %q: %w", socketPath, err)
 	}
 	defer conn.Close()
 	if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil {
@@ -71,6 +66,56 @@ func GetActiveClass() (string, error) {
 	}
 
 	return "", fmt.Errorf("property 'class' not found in hyprland response")
+}
+
+func socketPaths() (string, string, error) {
+	runtimeDir := os.Getenv("XDG_RUNTIME_DIR")
+	if runtimeDir == "" {
+		return "", "", fmt.Errorf("XDG_RUNTIME_DIR is not set; make sure this process runs in the Hyprland session")
+	}
+
+	instanceDir, err := findInstanceDir(runtimeDir, os.Getenv("HYPRLAND_INSTANCE_SIGNATURE"))
+	if err != nil {
+		return "", "", err
+	}
+	return filepath.Join(instanceDir, ".socket.sock"), filepath.Join(instanceDir, ".socket2.sock"), nil
+}
+
+func findInstanceDir(runtimeDir, instanceSig string) (string, error) {
+	hyprDir := filepath.Join(runtimeDir, "hypr")
+	if instanceSig != "" {
+		return filepath.Join(hyprDir, instanceSig), nil
+	}
+
+	entries, err := os.ReadDir(hyprDir)
+	if err != nil {
+		return "", fmt.Errorf("HYPRLAND_INSTANCE_SIGNATURE is not set and cannot read Hyprland sockets in %q: %w", hyprDir, err)
+	}
+
+	var instances []string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		instanceDir := filepath.Join(hyprDir, entry.Name())
+		if fileExists(filepath.Join(instanceDir, ".socket.sock")) && fileExists(filepath.Join(instanceDir, ".socket2.sock")) {
+			instances = append(instances, instanceDir)
+		}
+	}
+
+	switch len(instances) {
+	case 0:
+		return "", fmt.Errorf("HYPRLAND_INSTANCE_SIGNATURE is not set and no active Hyprland sockets were found in %q", hyprDir)
+	case 1:
+		return instances[0], nil
+	default:
+		return "", fmt.Errorf("HYPRLAND_INSTANCE_SIGNATURE is not set and found %d active Hyprland instances; set it explicitly", len(instances))
+	}
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func ParseActiveWindow(line string) (string, bool) {

@@ -7,47 +7,36 @@ Item {
   id: root
 
   property var pluginApi: null
-  property string rawStats: ""
+  property var stats: []
   property string topClass: "ttracker"
   property string topDuration: "0s"
   property string totalDuration: "0s"
   property int entriesCount: 0
   property bool loading: false
   property bool hasError: false
+  property string errorText: ""
 
+  readonly property string homeDir: Quickshell.env("HOME") || ""
   readonly property string commandPath: pluginApi?.pluginSettings?.command
     || pluginApi?.manifest?.metadata?.defaultSettings?.command
-    || "ttracker"
+    || (root.homeDir ? `${root.homeDir}/.local/bin/ttracker` : "ttracker")
   readonly property string period: pluginApi?.pluginSettings?.period
     || pluginApi?.manifest?.metadata?.defaultSettings?.period
     || "today"
-  readonly property int refreshIntervalSeconds: pluginApi?.pluginSettings?.refreshIntervalSeconds
-    || pluginApi?.manifest?.metadata?.defaultSettings?.refreshIntervalSeconds
-    || 30
-
-  Component.onCompleted: refreshStats()
-
-  Timer {
-    interval: Math.max(5, root.refreshIntervalSeconds) * 1000
-    repeat: true
-    running: true
-    triggeredOnStart: false
-    onTriggered: root.refreshStats()
-  }
 
   Process {
     id: statsProcess
     stdout: StdioCollector {
-      onStreamFinished: {
-        root.rawStats = String(text || "")
-        root.parseStats(root.rawStats)
-      }
+      onStreamFinished: root.parseStats(String(text || ""))
     }
-    stderr: StdioCollector {}
+    stderr: StdioCollector {
+      onStreamFinished: root.errorText = String(text || "").trim()
+    }
 
     onExited: code => {
       root.loading = false
-      root.hasError = code !== 0
+      if (code !== 0)
+        root.hasError = true
     }
   }
 
@@ -57,26 +46,14 @@ Item {
 
     root.loading = true
     root.hasError = false
+    root.errorText = ""
     statsProcess.command = [
       root.commandPath,
       "stats",
-      root.period
+      root.period,
+      "--json"
     ]
     statsProcess.running = true
-  }
-
-  function parseDuration(text) {
-    const value = Number.parseFloat(text)
-    if (Number.isNaN(value))
-      return 0
-
-    if (text.endsWith("ms"))
-      return value / 1000
-    if (text.endsWith("m"))
-      return value * 60
-    if (text.endsWith("h"))
-      return value * 3600
-    return value
   }
 
   function formatDuration(seconds) {
@@ -94,29 +71,40 @@ Item {
   }
 
   function parseStats(text) {
-    const lines = text.split("\n").map(line => line.trim()).filter(line => line.length > 0)
+    try {
+      const parsed = JSON.parse(text)
+      if (!Array.isArray(parsed))
+        throw new Error("Expected a JSON array")
 
-    root.entriesCount = lines.length
-    if (lines.length === 0) {
-      root.topClass = "no data"
+      root.stats = parsed
+      root.entriesCount = parsed.length
+      if (parsed.length === 0) {
+        root.topClass = "no data"
+        root.topDuration = "0s"
+        root.totalDuration = "0s"
+        return
+      }
+
+      root.topClass = parsed[0].class || "unknown"
+      root.topDuration = parsed[0].duration || formatDuration(parsed[0].duration_seconds || 0)
+
+      let totalSeconds = 0
+      for (const item of parsed) {
+        const duration = Number(item.duration_seconds)
+        if (Number.isFinite(duration) && duration > 0)
+          totalSeconds += duration
+      }
+      root.totalDuration = formatDuration(totalSeconds)
+      root.hasError = false
+    } catch (error) {
+      root.stats = []
+      root.entriesCount = 0
+      root.topClass = "unavailable"
       root.topDuration = "0s"
       root.totalDuration = "0s"
-      return
+      root.hasError = true
+      root.errorText = String(error)
     }
-
-    const first = lines[0].split(":")
-    root.topClass = first[0] || "unknown"
-    root.topDuration = (first.slice(1).join(":") || "0s").trim()
-
-    let totalSeconds = 0
-    for (const line of lines) {
-      const parts = line.split(":")
-      if (parts.length < 2)
-        continue
-      totalSeconds += parseDuration(parts.slice(1).join(":").trim())
-    }
-
-    root.totalDuration = formatDuration(totalSeconds)
   }
 
   IpcHandler {

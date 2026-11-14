@@ -1,0 +1,14 @@
+[Unit]
+Description=ttracker active window tracker
+After=hyprland.service
+PartOf=hyprland-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/ttracker run
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=5
+
+[Install]
+WantedBy=hyprland-session.target

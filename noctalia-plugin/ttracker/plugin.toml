@@ -1,0 +1,21 @@
+id = "romboooo/ttracker"
+name = "ttracker"
+version = "0.1.0"
+plugin_api = 24
+author = "romboooo"
+license = "MIT"
+icon = "chart-bar"
+description = "Time spent in active applications."
+tags = ["bar", "panel", "productivity", "time"]
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+placement = "attached"
+open_near_click = true
+width = 360
+height = 420

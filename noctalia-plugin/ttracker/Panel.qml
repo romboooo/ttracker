@@ -13,23 +13,6 @@ Item {
   property real contentPreferredWidth: 360 * Style.uiScaleRatio
   property real contentPreferredHeight: 280 * Style.uiScaleRatio
 
-  function parseRows(text) {
-    if (!text)
-      return []
-
-    return text.split("\n").map(line => {
-      const trimmed = line.trim()
-      const index = trimmed.lastIndexOf(":")
-      if (index < 0)
-        return null
-
-      return {
-        "className": trimmed.substring(0, index).trim(),
-        "duration": trimmed.substring(index + 1).trim()
-      }
-    }).filter(row => row !== null && row.className.length > 0)
-  }
-
   Rectangle {
     anchors.fill: parent
     color: Color.mSurface
@@ -65,7 +48,7 @@ Item {
           spacing: 0
 
           NText {
-            text: "TTracker"
+            text: "ttracker"
             pointSize: Style.fontSizeL
             font.weight: Style.fontWeightBold
             color: Color.mOnSurface
@@ -105,11 +88,11 @@ Item {
         Layout.fillHeight: true
         clip: true
         spacing: Style.marginS
-        model: parseRows(mainInstance?.rawStats || "")
+        model: mainInstance?.stats || []
 
         delegate: Rectangle {
           width: ListView.view.width
-          height: 34
+          height: 40
           radius: Style.radiusM
           color: index === 0 ? Color.mHover : Color.mSurfaceVariant
 
@@ -119,8 +102,16 @@ Item {
             anchors.rightMargin: Style.marginM
             spacing: Style.marginM
 
+            Image {
+              Layout.preferredWidth: 24
+              Layout.preferredHeight: 24
+              source: Quickshell.iconPath(modelData.icon_name || "application-x-executable", "application-x-executable")
+              fillMode: Image.PreserveAspectFit
+              mipmap: true
+            }
+
             NText {
-              text: modelData.className
+              text: modelData.class
               Layout.fillWidth: true
               pointSize: Style.fontSizeS
               color: index === 0 ? Color.mPrimary : Color.mOnSurface
@@ -128,7 +119,7 @@ Item {
             }
 
             NText {
-              text: modelData.duration
+              text: modelData.duration || "0s"
               family: Settings.data.ui.fontFixed
               pointSize: Style.fontSizeS
               color: Color.mOnSurfaceVariant
@@ -140,7 +131,9 @@ Item {
       NText {
         visible: list.count === 0
         Layout.alignment: Qt.AlignHCenter
-        text: mainInstance?.hasError ? "Could not read ttracker stats" : "No tracked time yet"
+        text: mainInstance?.loading
+          ? "Loading activity..."
+          : (mainInstance?.hasError ? "Could not read ttracker stats" : "No tracked time yet")
         pointSize: Style.fontSizeS
         color: Color.mOnSurfaceVariant
       }

@@ -6,15 +6,21 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/romboooo/ttracker/desktop"
 	"github.com/romboooo/ttracker/report"
 	"github.com/romboooo/ttracker/storage"
+	"github.com/romboooo/ttracker/tracker"
 	"github.com/spf13/cobra"
 )
 
 type statsJSONItem struct {
-	Class           string  `json:"class"`
-	DurationSeconds float64 `json:"duration_seconds"`
-	Duration        string  `json:"duration"`
+	Class                   string  `json:"class"`
+	DurationSeconds         float64 `json:"duration_seconds"`
+	Duration                string  `json:"duration"`
+	IconName                string  `json:"icon_name,omitempty"`
+	ActiveSinceUnixMS       int64   `json:"active_since_unix_ms,omitempty"`
+	ActivePeriodSinceUnixMS int64   `json:"active_period_since_unix_ms,omitempty"`
+	SnapshotUnixMS          int64   `json:"snapshot_unix_ms,omitempty"`
 }
 
 func newStatsCmd() *cobra.Command {
@@ -57,9 +63,22 @@ func newStatsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			active, err := tracker.ReadActiveSession()
+			if err != nil {
+				return fmt.Errorf("read active session status: %w", err)
+			}
+			snapshotAt := time.Now()
+			periodStart, err := report.PeriodStart(period, snapshotAt)
+			if err != nil {
+				return err
+			}
+			if active != nil && active.StartTime.After(snapshotAt) {
+				active = nil
+			}
+			items = addActiveSession(items, active, periodStart, snapshotAt)
 
 			if jsonOutput {
-				return json.NewEncoder(cmd.OutOrStdout()).Encode(toStatsJSONItems(items))
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(toStatsJSONItems(items, active, periodStart, snapshotAt))
 			}
 			return printStats(items, nil)
 		},
@@ -81,14 +100,46 @@ func printStats(items []report.SessionDuration, err error) error {
 	return nil
 }
 
-func toStatsJSONItems(items []report.SessionDuration) []statsJSONItem {
+func addActiveSession(items []report.SessionDuration, active *tracker.ActiveSession, periodStart, now time.Time) []report.SessionDuration {
+	if active == nil {
+		return items
+	}
+	start := active.StartTime
+	if start.Before(periodStart) {
+		start = periodStart
+	}
+	if !now.After(start) {
+		return items
+	}
+
+	durations := make(map[string]time.Duration, len(items)+1)
+	for _, item := range items {
+		durations[item.Class] = item.Duration
+	}
+	durations[active.Class] += now.Sub(start)
+	return report.SortByDuration(durations)
+}
+
+func toStatsJSONItems(items []report.SessionDuration, active *tracker.ActiveSession, periodStart, snapshotAt time.Time) []statsJSONItem {
 	jsonItems := make([]statsJSONItem, 0, len(items))
 	for _, item := range items {
-		jsonItems = append(jsonItems, statsJSONItem{
+		iconName, _ := desktop.IconNameForClass(item.Class)
+		jsonItem := statsJSONItem{
 			Class:           item.Class,
 			DurationSeconds: item.Duration.Seconds(),
 			Duration:        item.Duration.Round(time.Second).String(),
-		})
+			IconName:        iconName,
+		}
+		if active != nil && item.Class == active.Class {
+			countedSince := active.StartTime
+			if countedSince.Before(periodStart) {
+				countedSince = periodStart
+			}
+			jsonItem.ActiveSinceUnixMS = active.StartTime.UnixMilli()
+			jsonItem.ActivePeriodSinceUnixMS = countedSince.UnixMilli()
+			jsonItem.SnapshotUnixMS = snapshotAt.UnixMilli()
+		}
+		jsonItems = append(jsonItems, jsonItem)
 	}
 	return jsonItems
 }

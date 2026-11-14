@@ -6,7 +6,7 @@
   "author": "romboooo",
   "license": "MIT",
   "repository": "https://github.com/romboooo/ttracker",
-  "description": "Shows today's active window time from ttracker.",
+  "description": "Shows active application time tracked by ttracker.",
   "tags": [
     "Bar",
     "Productivity",
@@ -19,9 +19,8 @@
   },
   "metadata": {
     "defaultSettings": {
-      "command": "/home/rmb/projects/ttracker/ttracker",
-      "period": "today",
-      "refreshIntervalSeconds": 30
+      "command": "",
+      "period": "today"
     }
   }
 }

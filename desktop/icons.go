@@ -8,12 +8,14 @@ import (
 	"sync"
 )
 
+type iconIndex struct {
+	byWMClass  map[string]string
+	byFileName map[string]string
+}
+
 var (
 	iconIndexOnce sync.Once
-	iconIndex     = struct {
-		byWMClass  map[string]string
-		byFileName map[string]string
-	}{}
+	cachedIcons   iconIndex
 )
 
 func IconNameForClass(class string) (string, bool) {
@@ -22,19 +24,31 @@ func IconNameForClass(class string) (string, bool) {
 		return "", false
 	}
 
-	iconIndexOnce.Do(loadIconIndex)
-	if icon, ok := iconIndex.byWMClass[query]; ok {
+	iconIndexOnce.Do(func() {
+		cachedIcons = buildIconIndex(applicationDirs())
+	})
+	return cachedIcons.iconNameForClass(query)
+}
+
+func (index iconIndex) iconNameForClass(class string) (string, bool) {
+	query := normalize(class)
+	if query == "" {
+		return "", false
+	}
+	if icon, ok := index.byWMClass[query]; ok {
 		return icon, true
 	}
-	icon, ok := iconIndex.byFileName[query]
+	icon, ok := index.byFileName[query]
 	return icon, ok
 }
 
-func loadIconIndex() {
-	iconIndex.byWMClass = make(map[string]string)
-	iconIndex.byFileName = make(map[string]string)
+func buildIconIndex(dirs []string) iconIndex {
+	index := iconIndex{
+		byWMClass:  make(map[string]string),
+		byFileName: make(map[string]string),
+	}
 
-	for _, dir := range applicationDirs() {
+	for _, dir := range dirs {
 		_ = filepath.WalkDir(dir, func(path string, entry os.DirEntry, walkErr error) error {
 			if walkErr != nil || entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".desktop") {
 				return nil
@@ -47,18 +61,19 @@ func loadIconIndex() {
 
 			wmClass := normalize(startupWMClass)
 			if wmClass != "" {
-				if _, exists := iconIndex.byWMClass[wmClass]; !exists {
-					iconIndex.byWMClass[wmClass] = icon
+				if _, exists := index.byWMClass[wmClass]; !exists {
+					index.byWMClass[wmClass] = icon
 				}
 			}
 
 			fileName := normalize(strings.TrimSuffix(strings.ToLower(entry.Name()), ".desktop"))
-			if _, exists := iconIndex.byFileName[fileName]; !exists {
-				iconIndex.byFileName[fileName] = icon
+			if _, exists := index.byFileName[fileName]; !exists {
+				index.byFileName[fileName] = icon
 			}
 			return nil
 		})
 	}
+	return index
 }
 
 func applicationDirs() []string {

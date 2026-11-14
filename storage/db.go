@@ -29,7 +29,7 @@ type Storage struct {
 
 func (s *Storage) SessionsBetween(ctx context.Context, from, to time.Time) ([]model.Session, error) {
 	var records []SessionRecord
-	if err := s.db.WithContext(ctx).Where("start_time < ? AND end_time > ?", to, from).Find(&records).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("start_time < ? AND end_time > ?", to.UTC(), from.UTC()).Find(&records).Error; err != nil {
 		return nil, err
 	}
 
@@ -46,12 +46,16 @@ func (s *Storage) SessionsBetween(ctx context.Context, from, to time.Time) ([]mo
 }
 
 func Connect() (*Storage, error) {
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		return nil, err
+	dataHome := os.Getenv("XDG_DATA_HOME")
+	if !filepath.IsAbs(dataHome) {
+		homeDir, err := os.UserHomeDir()
+		if err != nil {
+			return nil, err
+		}
+		dataHome = filepath.Join(homeDir, ".local", "share")
 	}
 
-	dbPath := filepath.Join(homeDir, ".local", "share", "ttracker", "ttracker.db")
+	dbPath := filepath.Join(dataHome, "ttracker", "ttracker.db")
 
 	dir := filepath.Dir(dbPath)
 

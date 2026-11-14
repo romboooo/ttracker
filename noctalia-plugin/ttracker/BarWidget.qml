@@ -1,12 +1,10 @@
 import QtQuick
-import QtQuick.Layouts
 import Quickshell
 import qs.Commons
 import qs.Widgets
 import qs.Services.UI
-import qs.Services.System
 
-Item {
+NIconButton {
   id: root
 
   property var pluginApi: null
@@ -17,47 +15,28 @@ Item {
   property int sectionWidgetsCount: 0
 
   readonly property var mainInstance: pluginApi?.mainInstance
-  readonly property string barPosition: Settings.data.bar.position || "top"
-  readonly property bool barIsVertical: barPosition === "left" || barPosition === "right"
-  readonly property real contentWidth: Style.capsuleHeight
-  readonly property real contentHeight: Style.capsuleHeight
 
-  implicitWidth: contentWidth
-  implicitHeight: contentHeight
-
-  Rectangle {
-    id: capsule
-    x: Style.pixelAlignCenter(parent.width, width)
-    y: Style.pixelAlignCenter(parent.height, height)
-    width: root.contentWidth
-    height: root.contentHeight
-    radius: Style.radiusL
-    color: mouseArea.containsMouse ? Color.mHover : Style.capsuleColor
-    border.color: Style.capsuleBorderColor
-    border.width: Style.capsuleBorderWidth
-
-    RowLayout {
-      id: contentRow
-      anchors.centerIn: parent
-      spacing: Style.marginS
-      layoutDirection: Qt.LeftToRight
-
-      NIcon {
-        icon: mainInstance?.hasError ? "alert-circle" : "activity"
-        applyUiScale: false
-        color: mainInstance?.hasError
-          ? Color.mError
-          : (mouseArea.containsMouse ? Color.mPrimary : Color.mOnSurface)
-      }
-    }
-  }
+  icon: mainInstance?.hasError ? "alert-circle" : "activity"
+  tooltipText: "ttracker"
+  tooltipDirection: BarService.getTooltipDirection()
+  baseSize: Style.capsuleHeight
+  applyUiScale: false
+  customRadius: Style.radiusL
+  colorBg: Style.capsuleColor
+  colorFg: mainInstance?.hasError ? Color.mError : Color.mOnSurface
+  colorBgHover: Color.mHover
+  colorFgHover: Color.mOnHover
+  colorBorder: Style.capsuleBorderColor
+  colorBorderHover: Style.capsuleBorderColor
 
   NPopupContextMenu {
     id: contextMenu
 
     model: [
       {
-        "label": mainInstance ? `${mainInstance.topClass}: ${mainInstance.topDuration}` : "No data",
+        "label": mainInstance?.entriesCount > 0
+          ? `${mainInstance.topClass}: ${mainInstance.topDuration}`
+          : "No data",
         "action": "noop",
         "icon": "clock"
       },
@@ -77,19 +56,13 @@ Item {
     }
   }
 
-  MouseArea {
-    id: mouseArea
-    anchors.fill: parent
-    hoverEnabled: true
-    cursorShape: Qt.PointingHandCursor
-    acceptedButtons: Qt.LeftButton | Qt.RightButton
+  onClicked: {
+    if (mainInstance)
+      mainInstance.refreshStats()
+    pluginApi?.openPanel(screen, root)
+  }
 
-    onClicked: mouse => {
-      if (mouse.button === Qt.LeftButton && mainInstance) {
-        pluginApi.openPanel(root.screen, root)
-      } else if (mouse.button === Qt.RightButton) {
-        PanelService.showContextMenu(contextMenu, root, screen)
-      }
-    }
+  onRightClicked: {
+    PanelService.showContextMenu(contextMenu, root, screen)
   }
 }

@@ -2,6 +2,7 @@ package report
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"time"
 
@@ -14,6 +15,23 @@ type SessionStore interface {
 type SessionDuration struct {
 	Class    string
 	Duration time.Duration
+}
+
+func PeriodStart(period string, now time.Time) (time.Time, error) {
+	startOfToday := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	switch period {
+	case "today":
+		return startOfToday, nil
+	case "week":
+		daysFromMonday := (int(now.Weekday()) + 6) % 7
+		return startOfToday.AddDate(0, 0, -daysFromMonday), nil
+	case "month":
+		return time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location()), nil
+	case "year":
+		return time.Date(now.Year(), time.January, 1, 0, 0, 0, 0, now.Location()), nil
+	default:
+		return time.Time{}, fmt.Errorf("unknown stats period %q", period)
+	}
 }
 
 func ThisWeek(ctx context.Context, store SessionStore) ([]SessionDuration, error) {
@@ -86,6 +104,9 @@ func SortByDuration(summary map[string]time.Duration) []SessionDuration {
 	}
 
 	sort.Slice(result, func(i, j int) bool {
+		if result[i].Duration == result[j].Duration {
+			return result[i].Class < result[j].Class
+		}
 		return result[i].Duration > result[j].Duration
 	})
 
